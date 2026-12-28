@@ -57,7 +57,21 @@ namespace EncryptedMessaging.DataChannel
 
         private void Reconnect()
         {
-            _delayCts.Cancel();
+            lock (this)
+            {
+                if (_downloadLoopTask == null)
+                {
+                    // The download loop exited after the ConnectionTimeout: the channel stays
+                    // disconnected until a new loop is started, so the reconnect request restarts it.
+                    WaitConnection?.Set();
+                    WaitConnection = new ManualResetEvent(false);
+                    StartDownloadLoop();
+                }
+                else
+                {
+                    _delayCts.Cancel();
+                }
+            }
         }
 
         #region IO methods
@@ -144,46 +158,52 @@ namespace EncryptedMessaging.DataChannel
                 {
                     WaitConnection?.Set();
                     WaitConnection = new ManualResetEvent(false);
-                    _downloadLoopTask = Task.Run(async () =>
-                    {
-                        var targetUrl = new Uri(ServerUri, Segment());
-                        while (!Disposed)
-                        {
-                            try
-                            {
-                                byte[] data = await DownloadAsync(targetUrl);
-                                OnDataReceives(data);
-                            }
-                            catch (Exception ex)
-                            {
-
-                                if (ex.HResult == -2147467259)
-                                    Debugger.Break(); // The router is off-line or not reachable
-                                WaitConnection?.Set();
-                                IsConnected = false;
-                                if (ex.HResult == -2146233083) // The connection was terminated by ConnectionTimeout setting
-                                {
-                                    _downloadLoopTask = null;
-                                    break; // The connection has been closed, no need to retry
-                                }
-                                else
-                                    OnError?.Invoke(ErrorType.ConnectionFailure, ex.Message);
-                                try
-                                {
-                                    var old = _delayCts;
-                                    _delayCts = new CancellationTokenSource();
-                                    await Task.Delay(60000, _delayCts.Token);
-                                    old?.Dispose();
-                                }
-                                catch (TaskCanceledException)
-                                {
-                                }
-                            }
-                        }
-                    });
+                    StartDownloadLoop();
                     WaitConnection?.WaitOne(); // Wait for the connection to be established or failure
                 }
             }
+        }
+
+        /// <summary>Starts the download loop (the caller holds the lock on this instance).</summary>
+        private void StartDownloadLoop()
+        {
+            _downloadLoopTask = Task.Run(async () =>
+            {
+                var targetUrl = new Uri(ServerUri, Segment());
+                while (!Disposed)
+                {
+                    try
+                    {
+                        byte[] data = await DownloadAsync(targetUrl);
+                        OnDataReceives(data);
+                    }
+                    catch (Exception ex)
+                    {
+
+                        if (ex.HResult == -2147467259)
+                            Debugger.Break(); // The router is off-line or not reachable
+                        WaitConnection?.Set();
+                        IsConnected = false;
+                        if (ex.HResult == -2146233083) // The connection was terminated by ConnectionTimeout setting
+                        {
+                            _downloadLoopTask = null;
+                            break; // The connection has been closed, no need to retry
+                        }
+                        else
+                            OnError?.Invoke(ErrorType.ConnectionFailure, ex.Message);
+                        try
+                        {
+                            var old = _delayCts;
+                            _delayCts = new CancellationTokenSource();
+                            await Task.Delay(60000, _delayCts.Token);
+                            old?.Dispose();
+                        }
+                        catch (TaskCanceledException)
+                        {
+                        }
+                    }
+                }
+            });
         }
 
         private ManualResetEvent WaitConnection;

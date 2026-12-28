@@ -588,8 +588,16 @@ namespace EncryptedMessaging
         {
             if (iMSureThereIsConnection)
                 Functions.TrySwitchOnInternetConnectivity();
-            Contexts.FirstOrDefault()?.Channel?.ReEstablishConnection();
+            Contexts.FirstOrDefault()?.ReEstablishConnection();
         }
+
+        /// <summary>
+        /// Reactivates the connection of THIS context when it was lost. The static
+        /// <see cref="ReEstablishInternetConnection"/> only touches the first context of the process,
+        /// which is the wrong one when more identities live in the same process (a host and a plugin,
+        /// or two services in a test): callers that own a specific context must use this method.
+        /// </summary>
+        public void ReEstablishConnection() => Channel?.ReEstablishConnection();
 
         /// <summary>
         /// Use this property to call the main thread when needed:

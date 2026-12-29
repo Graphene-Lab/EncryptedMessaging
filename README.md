@@ -394,3 +394,10 @@ These libraries are also distributed as NuGet packages:
 
 * [Communication channel (NuGet)](https://www.nuget.org/packages/CommunicationChannel/)
 
+The packages are published by the `Publish NuGet Packages` workflow on a `v*` tag through nuget.org
+Trusted Publishing. Before pushing the tag, check on
+https://www.nuget.org/account/trustedpublishing that this repo's policy is **Active** (not pending
+activation): a policy in its 7-day window expires without a publish, and the tag then fails at
+`NuGet/login` ("The policy 'Graphene-Lab/EncryptedMessaging' has expired"). After one successful
+publish the policy becomes permanent.
+
